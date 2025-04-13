@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/types.h>
 #include "List.h"
 typedef struct node list;
 struct sync_info_mem_store{
@@ -9,14 +10,16 @@ struct sync_info_mem_store{
     int status;
     char* last_sync_time;
     int error_count;
+    int active_sync;
     int wd;
+    pid_t child_syncing;
 };
 struct node{
     info* data;
     list* next;
     list* previous;
 };
-void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_time,int wd,int status){
+void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_time,int wd,int status,int child_syncing){
     (*data)->source_dir = malloc(257);
     (*data)->target_dir = malloc(257);
     (*data)->last_sync_time = malloc(30);
@@ -26,6 +29,7 @@ void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_t
     (*data)->status = status;
     strcpy((*data)->target_dir, target_dir);
     (*data)->error_count = 0;
+    (*data)->active_sync = 0;
 }
 void delete_info(info* data){
     free(data->source_dir);
@@ -69,6 +73,13 @@ int delete(list* head,const char* name,int wd){
     }
     return 0;
 }
+void update_sync_time(info** data,const char* time){
+    strcpy((*data)->last_sync_time, time);
+}
+void activate_sync(info** data,pid_t sync){
+    (*data)->active_sync = 1; 
+    (*data)->child_syncing = sync;
+}
 int search(list* head,const char* name,int wd,info** status){ //Search either by name or watch descriptor
     list* cur = head;
     while(cur!= NULL){
@@ -93,4 +104,16 @@ void destroy_list(list* head){
         delete_info(temp->data);
         free(temp);
     }
+}
+void deactivate_by_pid(list* head,pid_t id){
+    list* cur = head;
+    while(cur!= NULL){
+        if(cur->data != NULL && cur->data->child_syncing == id){
+            cur->data->child_syncing = -1;
+            cur->data->active_sync = 0;
+            return;
+        }
+        cur = cur->next;
+    }
+    return;
 }

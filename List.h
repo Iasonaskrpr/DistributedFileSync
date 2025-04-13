@@ -7,3 +7,4 @@ void insert(list*,info* );
 int delete(list* ,const char*,int);
 int search(list*,const char* ,int ,info** );
 void destroy_list(list*);
+void deactivate_by_pid(list* ,pid_t );
