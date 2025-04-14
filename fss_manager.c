@@ -48,6 +48,24 @@ void childaction(){
         }
     }
 }
+int read_console_command(char msgbuf[], char command[], char source[], char target[]) {
+    int parsed = sscanf(msgbuf, "%s %s %s", command, source, target);
+    if (parsed < 1) {
+        command[0] = '\0';  
+        source[0] = '\0';
+        target[0] = '\0';
+        return 0;
+    }
+    if (parsed < 2) source[0] = '\0';
+    if (parsed < 3) target[0] = '\0';
+    if (!strcmp(command, "shutdown")) {
+        return 1;
+    }
+    if (!strcmp(command, "add") && parsed < 3) {
+        return 0;
+    }
+    return 1;
+}
 
 //Reads a single line from the config file and keeps track of index
 void read_config_line(char source[],char target[],char config[],int *i){
@@ -73,6 +91,7 @@ int main(int argc, char* argv[]){
     static struct sigaction act;
     char filename[dir_length];
     char mode[10];
+    char command[20];
     pid_t worker;
     int i;
     fd_set read_fds;
@@ -97,10 +116,13 @@ int main(int argc, char* argv[]){
     time_t now;
     struct tm* t;
     char log_message[60];
+    char pipe_buffer[257];
+    int shutdown = 0;
     int wd;
     info* watch_info;
     queue* wait_queue = NULL;
     int waiting = 0;
+    int msglen; //Length of message specified before message sent
     for(int i = 1; i<argc;i+=2){
         if(!strcmp(argv[i],"-l")){
             logfile = argv[i+1];
@@ -245,7 +267,39 @@ int main(int argc, char* argv[]){
         }
     }
     
-    while(1){
+    while(!shutdown){
+        //Handle waiting commands before reading new ones
+        while(waiting>0){
+            if(active_workers<worker_limit){
+                pop(&wait_queue,source,target,filename,mode);
+                waiting--;
+                active_workers++;
+                for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
+                    if(pipes[i][0] == -1){
+                        break;
+                    }
+                }
+                if(pipe(pipes[i]) < 0){
+                    perror("Couldn't open pipe");
+                    exit(1);
+                }
+                if((worker = fork()) == 0){
+                    close(pipes[i][0]); //Close read end for child
+                    execl("./fss_worker","./fss_worker",source,target,filename,mode,NULL);
+                    perror("Couldn't execute worker");
+                    exit(1);
+                }
+                else{
+                    close(pipes[i][1]);//Close write end for parent
+                    search(info_list,source,-1,&watch_info);
+                    activate_sync(&watch_info,worker,i);
+                    active_pid[i] = worker;
+                }
+            }
+            else{
+                pause();
+            }
+        }
         FD_ZERO(&read_fds);
         FD_SET(fd_inot, &read_fds);  // Add inotify FD to read set
         FD_SET(fd_in, &read_fds);     // Add pipe FD to read set
@@ -303,39 +357,21 @@ int main(int argc, char* argv[]){
             }
         }
         if (FD_ISSET(fd_in, &read_fds)) {
+            while(read(fd_in,&msglen,sizeof(int))>0){
+                read(fd_in,pipe_buffer,msglen);
+                if(read_console_command(pipe_buffer,command,source,target) == 0){
+                    strcpy(pipe_buffer,"Invalid");
+                    msglen = strlen(pipe_buffer)+1;
+                    write(fd_out,msglen,sizeof(int));
+                    write(fd_out,pipe_buffer,msglen);
+                }
+                if(!strcmp(command,"shutdown")){
+                    shutdown = 1;
+                }
+                //Add support for other commands
+            }
             
-        }
-        //Handle waiting commands before reading new ones
-        while(waiting>0){
-            if(active_workers<worker_limit){
-                pop(&wait_queue,source,target,filename,mode);
-                waiting--;
-                active_workers++;
-                for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
-                    if(pipes[i][0] == -1){
-                        break;
-                    }
-                }
-                if(pipe(pipes[i]) < 0){
-                    perror("Couldn't open pipe");
-                    exit(1);
-                }
-                if((worker = fork()) == 0){
-                    close(pipes[i][0]); //Close read end for child
-                    execl("./fss_worker","./fss_worker",source,target,filename,mode,NULL);
-                    perror("Couldn't execute worker");
-                    exit(1);
-                }
-                else{
-                    close(pipes[i][1]);//Close write end for parent
-                    search(info_list,source,-1,&watch_info);
-                    activate_sync(&watch_info,worker,i);
-                    active_pid[i] = worker;
-                }
-            }
-            else{
-                pause();
-            }
+
         }
     }
 
