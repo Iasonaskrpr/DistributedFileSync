@@ -20,14 +20,23 @@ char* fss_in = "fss_in";
 char* fss_out = "fss_out";
 int active_workers = 0; //Keep track of active workers
 list* info_list; //List that stores information about watches
+int **pipes;
+pid_t* active_pid; //Array of active children pids
 
-void childaction(){ //Add communication through pipe
+void childaction(){ 
     int status;
-    pid_t id = waitpid(0,status,WNOHANG);
+    int pipe_index;
+    char buf[BUF_SIZE+1];
+    pid_t id = waitpid(0,&status,WNOHANG);
     if (id > 0) { // If a child has exited
         if (WIFEXITED(status)) {
             // Child exited normally
-            deactivate_by_pid(info_list,id);
+            deactivate_by_pid(info_list,id,&pipe_index);
+            read(pipes[pipe_index][0],buf,BUF_SIZE+1);//Read exec report
+            //Need to do something with exec report
+            close(pipes[pipe_index][0]);
+            pipes[pipe_index][1] = -1;
+            pipes[pipe_index][0] = -1;
             active_workers--;
              
         } else {
@@ -60,6 +69,8 @@ void read_config_line(char source[],char target[],char config[],int *i){
 
 int main(int argc, char* argv[]){
     static struct sigaction act;
+    pid_t worker;
+    int i;
     act.sa_handler = childaction;
     sigemptyset(&(act.sa_mask));
     sigaddset(&(act.sa_mask),SIGCHLD);
@@ -104,6 +115,14 @@ int main(int argc, char* argv[]){
     else if(worker_limit == -1){
         worker_limit = 5;
     }
+    //Initialize pipes array used to keep track of all open pipes
+    pipes = malloc(worker_limit*sizeof(int));
+    active_pid = malloc(worker_limit*sizeof(pid_t));
+    for(i=0;i<worker_limit;i++){
+        pipes[i] = malloc(2*sizeof(int));
+        pipes[i][0] = -1;
+        pipes[i][1] = -1;
+    }
     //Unlink in case they exist from previous run
     unlink(fss_in);
     unlink(fss_out);
@@ -142,12 +161,12 @@ int main(int argc, char* argv[]){
     while(config_index < config_length){
         read_config_line(source,target,config_buf,&config_index);
         wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
-        push(&wait_queue,source,target,wd);
+        push(&wait_queue,source,target,"ALL","FULL");
         waiting++;
         now = time(NULL);
         t = localtime(&now);
         strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
-        create_info(&watch_info,source,target,time_str,wd,1);
+        create_info(&watch_info,source,target,time_str,wd,1,-1);
         insert(info_list,watch_info);
         snprintf(log_message, sizeof(log_message), "[%s] Added directory: %s -> %s\n", time_str, source, target);
         write(fd_log,log_message,sizeof(log_message)+1);
@@ -157,12 +176,28 @@ int main(int argc, char* argv[]){
         printf("%s",log_message);
         fflush(stdout);
         if(worker_limit<active_workers){
-            pop(&wait_queue,source,target,&wd);
+            pop(&wait_queue,source,target,NULL,NULL);
             waiting--;
-            if(fork() == 0){
-                execl("./fss_worker","./fss_worker",source,target,"None","FULL",NULL);//Add parameters
+            for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
+                if(pipes[i][0] == -1){
+                    break;
+                }
+            }
+            if(pipe(pipes[i]) < 0){
+                perror("Couldn't open pipe");
+                exit(1);
+            }
+            if((worker = fork()) == 0){
+                close(pipes[i][0]); //Close read end for child
+                execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);//Add parameters
                 perror("Couldn't execute worker");
                 exit(1);
+            }
+            else{
+                close(pipes[i][1]);//Close write end for parent
+                search(info_list,source,-1,&watch_info);
+                activate_sync(&watch_info,worker,i);
+                active_pid[i] = worker;
             }
             active_workers++;
         }
@@ -170,12 +205,28 @@ int main(int argc, char* argv[]){
     //Execute any commands left in the queue
     while(waiting>0){
         if(worker_limit<active_workers){
-            pop(&wait_queue,source,target,&wd);
+            pop(&wait_queue,source,target,NULL,NULL);
             waiting--;
-            if(fork() == 0){
-                execl("./fss_worker","./fss_worker",source,target,"None","FULL",NULL);//Add parameters
+            for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
+                if(pipes[i][0] == -1){
+                    break;
+                }
+            }
+            if(pipe(pipes[i]) < 0){
+                perror("Couldn't open pipe");
+                exit(1);
+            }
+            if((worker = fork()) == 0){
+                close(pipes[i][0]); //Close read end for child
+                execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);//Add parameters
                 perror("Couldn't execute worker");
                 exit(1);
+            }
+            else{
+                close(pipes[i][1]);//Close write end for parent
+                search(info_list,source,-1,&watch_info);
+                activate_sync(&watch_info,worker,i);
+                active_pid[i] = worker;
             }
             active_workers++;
         }

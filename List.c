@@ -13,6 +13,7 @@ struct sync_info_mem_store{
     int active_sync;
     int wd;
     pid_t child_syncing;
+    int pipe_index;
 };
 struct node{
     info* data;
@@ -30,6 +31,7 @@ void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_t
     strcpy((*data)->target_dir, target_dir);
     (*data)->error_count = 0;
     (*data)->active_sync = 0;
+    (*data)->pipe_index = -1;
 }
 void delete_info(info* data){
     free(data->source_dir);
@@ -76,9 +78,10 @@ int delete(list* head,const char* name,int wd){
 void update_sync_time(info** data,const char* time){
     strcpy((*data)->last_sync_time, time);
 }
-void activate_sync(info** data,pid_t sync){
+void activate_sync(info** data,pid_t sync,int pipe_index){
     (*data)->active_sync = 1; 
     (*data)->child_syncing = sync;
+    (*data)->pipe_index = pipe_index;
 }
 int search(list* head,const char* name,int wd,info** status){ //Search either by name or watch descriptor
     list* cur = head;
@@ -105,12 +108,14 @@ void destroy_list(list* head){
         free(temp);
     }
 }
-void deactivate_by_pid(list* head,pid_t id){
+void deactivate_by_pid(list* head,pid_t id,int* pipe_index){ //Deactivate sync and find pipe index
     list* cur = head;
     while(cur!= NULL){
         if(cur->data != NULL && cur->data->child_syncing == id){
             cur->data->child_syncing = -1;
             cur->data->active_sync = 0;
+            *pipe_index = cur->data->pipe_index;
+            cur->data->pipe_index = -1;
             return;
         }
         cur = cur->next;
