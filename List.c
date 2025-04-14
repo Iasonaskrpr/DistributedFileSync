@@ -122,3 +122,28 @@ void deactivate_by_pid(list* head,pid_t id,int* pipe_index){ //Deactivate sync a
     }
     return;
 }
+char* GetSource(info* data){
+    return data->source_dir;
+}
+char* GetTarget(info* data){
+    return data->target_dir;
+}
+int GetWD(info* data){
+    return data->wd;
+}
+int IsSyncing(info* data){
+    return data->active_sync;
+}
+int WhoIsSyncing(info* data){
+    return data->child_syncing;
+}
+int GetErrorCount(info* data){
+    return data->error_count;
+}
+void UpdateSyncTime(info** data){
+    time_t now = time(NULL);
+    struct tm* t = localtime(&now);
+    char time_str[20];
+    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
+    strcpy((*data)->last_sync_time,time_str);
+}
