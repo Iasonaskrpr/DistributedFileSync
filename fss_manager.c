@@ -424,8 +424,6 @@ int main(int argc, char* argv[]){
                     }
                     else{
                         wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
-                        push(&wait_queue,source,target,"ALL","FULL");
-                        waiting++;
                         create_info(&watch_info,source,target,time_str,wd,1,-1);
                         insert(info_list,watch_info);
                         snprintf(log_message, sizeof(log_message), "[%s] Added directory: %s -> %s\n", time_str, source, target);
@@ -437,8 +435,6 @@ int main(int argc, char* argv[]){
                         printf("%s",log_message);
                         fflush(stdout);
                         if(active_workers < worker_limit){
-                            pop(&wait_queue,source,target,NULL,NULL);
-                            waiting--;
                             for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
                                 if(pipes[i][0] == -1){
                                     break;
@@ -450,7 +446,7 @@ int main(int argc, char* argv[]){
                             }
                             if((worker = fork()) == 0){
                                 close(pipes[i][0]); //Close read end for child
-                                execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);//Add parameters
+                                execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);
                                 perror("Couldn't execute worker");
                                 exit(1);
                             }
@@ -461,6 +457,10 @@ int main(int argc, char* argv[]){
                                 active_pid[i] = worker;
                             }
                             active_workers++;
+                        }
+                        else{
+                            push(&wait_queue,source,target,"ALL","FULL");
+                            waiting++;
                         }
                     }
                 }
@@ -502,10 +502,42 @@ int main(int argc, char* argv[]){
                     else{
                         if(!strcmp(IsSyncing(watch_info),"Active")){
                             snprintf(log_message, sizeof(log_message), "[%s] Sync already in progress: %s\n", time_str, source);
-                            printf("%s",log_message);
+                            write(fd_out,sizeof(log_message),sizeof(int));
+                            write(fd_out,log_message,sizeof(log_message));
                         }
                         else{
-                            //Add sync
+                            snprintf(log_message, sizeof(log_message), "[%s] Syncing directory: %s -> %s\n", time_str, source,GetTarget(watch_info));
+                            write(fd_out,sizeof(log_message),sizeof(int));
+                            write(fd_out,log_message,sizeof(log_message));
+                            write(fd_log,log_message,sizeof(log_message));
+                            if(active_workers < worker_limit){
+                                for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
+                                    if(pipes[i][0] == -1){
+                                        break;
+                                    }
+                                }
+                                if(pipe(pipes[i]) < 0){
+                                    perror("Couldn't open pipe");
+                                    exit(1);
+                                }
+                                if((worker = fork()) == 0){
+                                    close(pipes[i][0]); //Close read end for child
+                                    execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);
+                                    perror("Couldn't execute worker");
+                                    exit(1);
+                                }
+                                else{
+                                    close(pipes[i][1]);//Close write end for parent
+                                    search(info_list,source,-1,&watch_info);
+                                    activate_sync(&watch_info,worker,i);
+                                    active_pid[i] = worker;
+                                }
+                                active_workers++;
+                            }
+                            else{
+                                push(&wait_queue,source,GetTarget(watch_info),"ALL","FULL");
+                                waiting++;
+                            }
                         }
                     }
                 }
