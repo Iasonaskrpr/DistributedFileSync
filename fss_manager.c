@@ -434,8 +434,7 @@ int main(int argc, char* argv[]){
                         write(fd_out,log_message,sizeof(log_message)+1);
                         snprintf(log_message, sizeof(log_message), "Monitoring started for %s\n", source);
                         write(fd_log,log_message,sizeof(log_message));
-                        write(fd_out,sizeof(log_message)+1,sizeof(int));
-                        write(fd_out,log_message,sizeof(log_message)+1);
+                        printf("%s",log_message);
                         fflush(stdout);
                         if(active_workers < worker_limit){
                             pop(&wait_queue,source,target,NULL,NULL);
@@ -493,8 +492,6 @@ int main(int argc, char* argv[]){
                     snprintf(log_message, sizeof(log_message), "Directory: %s\nTarget: %s\nLast Sync: %s\nErrors: %d\nStatus:%s",source,GetTarget(watch_info),GetSyncTime(watch_info),GetErrorCount(watch_info),IsSyncing(watch_info));
                     printf("%s",log_message);
                     write(fd_log,log_message,sizeof(log_message)+1);
-                    write(fd_out,sizeof(log_message)+1,sizeof(int));
-                    write(fd_out,log_message,sizeof(log_message)+1);
                 }
                 else if(!strcmp(command,"sync")){
                     if(search(info_list,source,-1,&watch_info) == 0){
@@ -508,7 +505,7 @@ int main(int argc, char* argv[]){
                             printf("%s",log_message);
                         }
                         else{
-
+                            //Add sync
                         }
                     }
                 }

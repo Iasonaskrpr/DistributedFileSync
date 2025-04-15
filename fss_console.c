@@ -16,6 +16,7 @@ int main(int argc,char* argv[]){
     char response[128];
     char log_message[600];
     int size;
+    char command_type[20];
     struct tm* t;
     time_t now; 
     int size;
