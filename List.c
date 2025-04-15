@@ -20,7 +20,8 @@ struct node{
     list* next;
     list* previous;
 };
-void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_time,int wd,int status,int child_syncing){
+void create_info(info** data1,char* source_dir,char* target_dir,char* last_sync_time,int wd,int status,int child_syncing){
+    info** data;
     (*data)->source_dir = malloc(257);
     (*data)->target_dir = malloc(257);
     (*data)->last_sync_time = malloc(30);
@@ -32,6 +33,7 @@ void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_t
     (*data)->error_count = 0;
     (*data)->active_sync = 0;
     (*data)->pipe_index = -1;
+    data1 = data;
 }
 void delete_info(info* data){
     free(data->source_dir);
@@ -108,7 +110,7 @@ void destroy_list(list* head){
         free(temp);
     }
 }
-void deactivate_by_pid(list* head,pid_t id,int* pipe_index){ //Deactivate sync and find pipe index
+void deactivate_by_pid(list* head,pid_t id,int* pipe_index){ //Deactivate sync and find pipe index if watch has been removed before syncing began nothing happens
     list* cur = head;
     while(cur!= NULL){
         if(cur->data != NULL && cur->data->child_syncing == id){
@@ -131,8 +133,14 @@ char* GetTarget(info* data){
 int GetWD(info* data){
     return data->wd;
 }
-int IsSyncing(info* data){
-    return data->active_sync;
+char* GetSyncTime(info* data){
+    return data->last_sync_time;
+}
+char* IsSyncing(info* data){
+    if(data->active_sync)
+        return "Active";
+    else
+        return "Inactive";
 }
 int WhoIsSyncing(info* data){
     return data->child_syncing;

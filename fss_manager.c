@@ -24,22 +24,85 @@ int active_workers = 0; //Keep track of active workers
 list* info_list; //List that stores information about watches
 int **pipes;
 pid_t* active_pid; //Array of active children pids
+int waiting =0;
+info* watch_info;
+queue* wait_queue = NULL;
+char source[dir_length+1],target[dir_length+1]; //Source and target directory buffers
+int worker_limit;
+char filename[dir_length];
+char mode[10];
+char command[20];
+pid_t worker;
+int fd_log;
 
 void childaction(){ 
     int status;
     int pipe_index;
     char buf[BUF_SIZE+1];
+    char log_message[BUF_SIZE];
+    char operation[20];
+    char status[20];
+    char errors[dir_length];
+    int i,cop,skp;
+    time_t now;
+    struct tm* t;
+    char* time_str[20];
+    int error = 0;
     pid_t id = waitpid(0,&status,WNOHANG);
     if (id > 0) { // If a child has exited
         if (WIFEXITED(status)) {
             // Child exited normally
             deactivate_by_pid(info_list,id,&pipe_index);
             read(pipes[pipe_index][0],buf,BUF_SIZE+1);//Read exec report
-            //Need to do something with exec report
+            read_exec_report(buf,operation,status,&cop,&skp,filename,source,target,errors,error);
+            now = time(NULL);
+            t = localtime(&now);
+            strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
+            if(cop == 0&& skp == 0){
+                if(!error)
+                    snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%s] [%s] [%s] [File: %s]\n", time_str, source, target,id,operation,status,filename);
+                else
+                    snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%s] [%s] [%s] [%s]\n", time_str, source, target,id,operation,status,errors);
+            }
+            else{
+                if(skp == 0){
+                    snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%s] [%s] [%s] [%d files copied]\n", time_str, source, target,id,operation,status,cop);
+                }
+                else{
+                    snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%s] [%s] [%s] [%d files copied, %d skipped]\n", time_str, source, target,id,operation,status,cop,skp);
+                }
+            }
+            write(fd_log,log_message,sizeof(log_message));
             close(pipes[pipe_index][0]);
             pipes[pipe_index][1] = -1;
             pipes[pipe_index][0] = -1;
             active_workers--;
+            if(waiting>0){
+                pop(&wait_queue,source,target,filename,mode);
+                waiting--;
+                for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
+                    if(pipes[i][0] == -1){
+                        break;
+                    }
+                }
+                if(pipe(pipes[i]) < 0){
+                    perror("Couldn't open pipe");
+                    exit(1);
+                }
+                if((worker = fork()) == 0){
+                    close(pipes[i][0]); //Close read end for child
+                    execl("./fss_worker","./fss_worker",source,target,filename,mode,NULL);//Add parameters
+                    perror("Couldn't execute worker");
+                    exit(1);
+                }
+                else{
+                    close(pipes[i][1]);//Close write end for parent
+                    search(info_list,source,-1,&watch_info);
+                    activate_sync(&watch_info,worker,i);
+                    active_pid[i] = worker;
+                }
+                active_workers++;
+            }
              
         } else {
             // Child did not exit normally (e.g., exited by signal)
@@ -48,7 +111,59 @@ void childaction(){
         }
     }
 }
-int read_console_command(char msgbuf[], char command[], char source[], char target[]) {
+
+void read_exec_report(const char* report,char* op,char* stat,int* copied,int* skipped,char* filename,char* source,char* target,char* errors,int* error) {
+    const char* ptr = report;
+    char line[256];
+    char file[64], error[128];
+    errors[0] = '\0';
+    filename[0] = '\0';
+    *copied = *skipped = 0;
+    while (*ptr) {
+        int i = 0;
+        while (*ptr && *ptr != '\n') {//Read entire line
+            line[i] = *ptr++;
+            i++;
+        }
+        if (*ptr == '\n') ptr++;
+        line[i] = '\0';
+        if (!strncmp(line, "OPERATION:", 10)) {
+            sscanf(line, "OPERATION: %s", op);
+        } 
+        else if (!strncmp(line, "STATUS:", 7)) {
+            sscanf(line, "STATUS: %s", stat);
+        } 
+        else if (!strncmp(line, "DETAILS:", 8)) {
+            const char *details = line + 8;
+            while (*details == ' ') 
+                details++;
+            if (isdigit(*details)) {
+                sscanf(details, "%d files copied, %d skipped", copied, skipped);
+            } 
+            else {
+                sscanf(details, "%[^\n]", filename);
+            }
+        }
+        else if(!strncmp(line, "SOURCE:",7)){
+            sscanf(line, "SOURCE: %s", source);
+        } 
+        else if(!strncmp(line, "TARGET:",7)){
+            sscanf(line, "TARGET: %s", target);
+        }
+        else if (!strncmp(line, "- File", 6) ) {
+            if (sscanf(line, "- File %[^:]: %[^\n]", file, error) == 2) {
+                strcat(errors, "File: ");
+                strcat(errors, file);
+                strcat(errors, " - ");
+                strcat(errors, error);
+                strcat(errors, " ");
+                *error = 1;
+            }
+        }
+    }
+}
+
+int read_console_command(char* msgbuf, char* command, char* source, char* target) {
     int parsed = sscanf(msgbuf, "%s %s %s", command, source, target);
     if (parsed < 1) {
         command[0] = '\0';  
@@ -68,7 +183,7 @@ int read_console_command(char msgbuf[], char command[], char source[], char targ
 }
 
 //Reads a single line from the config file and keeps track of index
-void read_config_line(char source[],char target[],char config[],int *i){
+void read_config_line(char* source,char* target,char* config,int* i){
     int ind=0;
     while(config[*i] != ' '){
         source[ind] = config[*i];
@@ -89,10 +204,7 @@ void read_config_line(char source[],char target[],char config[],int *i){
 
 int main(int argc, char* argv[]){
     static struct sigaction act;
-    char filename[dir_length];
-    char mode[10];
     char command[20];
-    pid_t worker;
     int i;
     fd_set read_fds;
     struct inotify_event *event;
@@ -100,7 +212,7 @@ int main(int argc, char* argv[]){
     sigemptyset(&(act.sa_mask));
     sigaddset(&(act.sa_mask),SIGCHLD);
     sigaction(SIGCHLD,&act,NULL);
-    int fd_in, fd_out, fd_config, fd_inot,fd_log; //Initializing file descriptors
+    int fd_in, fd_out, fd_config, fd_inot; //Initializing file descriptors
     int config_index = 0; //We need this to keep track of config file line
     char *logfile = NULL; //Used to store logfile
     char *configfile = NULL; //Used to store configfile
@@ -108,7 +220,6 @@ int main(int argc, char* argv[]){
     char config_buf[BUF_SIZE]; //Will be used to read config file
     char time_str[20]; //Used to store time
     int config_length; //Used to keep track of configuration file length
-    char source[dir_length+1],target[dir_length+1]; //Source and target directory buffers
     char inotify_buffer[EVENT_BUF_LEN];
     int max_fd;
     int actvt;
@@ -119,9 +230,6 @@ int main(int argc, char* argv[]){
     char pipe_buffer[257];
     int shutdown = 0;
     int wd;
-    info* watch_info;
-    queue* wait_queue = NULL;
-    int waiting = 0;
     int msglen; //Length of message specified before message sent
     for(int i = 1; i<argc;i+=2){
         if(!strcmp(argv[i],"-l")){
@@ -234,72 +342,8 @@ int main(int argc, char* argv[]){
             active_workers++;
         }
     }
-    //Execute any commands left in the queue
-    while(waiting>0){
-        if(active_workers < worker_limit){
-            pop(&wait_queue,source,target,NULL,NULL);
-            waiting--;
-            for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
-                if(pipes[i][0] == -1){
-                    break;
-                }
-            }
-            if(pipe(pipes[i]) < 0){
-                perror("Couldn't open pipe");
-                exit(1);
-            }
-            if((worker = fork()) == 0){
-                close(pipes[i][0]); //Close read end for child
-                execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);//Add parameters
-                perror("Couldn't execute worker");
-                exit(1);
-            }
-            else{
-                close(pipes[i][1]);//Close write end for parent
-                search(info_list,source,-1,&watch_info);
-                activate_sync(&watch_info,worker,i);
-                active_pid[i] = worker;
-            }
-            active_workers++;
-        }
-        else{
-            pause(); //Wait for SIGCHLD to continue if othe signal is received will go back to pausing
-        }
-    }
     
     while(!shutdown){
-        //Handle waiting commands before reading new ones
-        while(waiting>0){
-            if(active_workers<worker_limit){
-                pop(&wait_queue,source,target,filename,mode);
-                waiting--;
-                active_workers++;
-                for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
-                    if(pipes[i][0] == -1){
-                        break;
-                    }
-                }
-                if(pipe(pipes[i]) < 0){
-                    perror("Couldn't open pipe");
-                    exit(1);
-                }
-                if((worker = fork()) == 0){
-                    close(pipes[i][0]); //Close read end for child
-                    execl("./fss_worker","./fss_worker",source,target,filename,mode,NULL);
-                    perror("Couldn't execute worker");
-                    exit(1);
-                }
-                else{
-                    close(pipes[i][1]);//Close write end for parent
-                    search(info_list,source,-1,&watch_info);
-                    activate_sync(&watch_info,worker,i);
-                    active_pid[i] = worker;
-                }
-            }
-            else{
-                pause();
-            }
-        }
         FD_ZERO(&read_fds);
         FD_SET(fd_inot, &read_fds);  // Add inotify FD to read set
         FD_SET(fd_in, &read_fds);     // Add pipe FD to read set
@@ -365,18 +409,114 @@ int main(int argc, char* argv[]){
                     write(fd_out,msglen,sizeof(int));
                     write(fd_out,pipe_buffer,msglen);
                 }
+                now = time(NULL);
+                t = localtime(&now);
+                strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
                 if(!strcmp(command,"shutdown")){
                     shutdown = 1;
                 }
-                //Add support for other commands
-            }
-            
+                if(!strcmp(command, "add")){
+                    if(search(info_list,source,-1,&watch_info) == 1){
+                        snprintf(log_message, sizeof(log_message), "[%s] Already in queue: %s\n", time_str, source);
+                        printf("%s",log_message);
+                    }
+                    else{
+                        wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
+                        push(&wait_queue,source,target,"ALL","FULL");
+                        waiting++;
+                        create_info(&watch_info,source,target,time_str,wd,1,-1);
+                        insert(info_list,watch_info);
+                        snprintf(log_message, sizeof(log_message), "[%s] Added directory: %s -> %s\n", time_str, source, target);
+                        write(fd_log,log_message,sizeof(log_message));
+                        write(fd_out,sizeof(log_message)+1,sizeof(int));
+                        write(fd_out,log_message,sizeof(log_message)+1);
+                        printf("%s",log_message);
+                        snprintf(log_message, sizeof(log_message), "Monitoring started for %s\n", source);
+                        write(fd_log,log_message,sizeof(log_message));
+                        write(fd_out,sizeof(log_message)+1,sizeof(int));
+                        write(fd_out,log_message,sizeof(log_message)+1);
+                        printf("%s",log_message);
+                        fflush(stdout);
+                        if(active_workers < worker_limit){
+                            pop(&wait_queue,source,target,NULL,NULL);
+                            waiting--;
+                            for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
+                                if(pipes[i][0] == -1){
+                                    break;
+                                }
+                            }
+                            if(pipe(pipes[i]) < 0){
+                                perror("Couldn't open pipe");
+                                exit(1);
+                            }
+                            if((worker = fork()) == 0){
+                                close(pipes[i][0]); //Close read end for child
+                                execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);//Add parameters
+                                perror("Couldn't execute worker");
+                                exit(1);
+                            }
+                            else{
+                                close(pipes[i][1]);//Close write end for parent
+                                search(info_list,source,-1,&watch_info);
+                                activate_sync(&watch_info,worker,i);
+                                active_pid[i] = worker;
+                            }
+                            active_workers++;
+                        }
+                    }
+                }
+                else if(!strcmp(command,"cancel")){
+                    if(search(info_list,source,-1,&watch_info) == 0){
+                        snprintf(log_message, sizeof(log_message), "[%s] Directory not monitored: %s\n", time_str, source);
+                        printf("%s",log_message);
+                    }
+                    else{
+                        inotify_rm_watch(fd_inot,GetWD(watch_info));
+                        delete(info_list,source,GetWD(watch_info));
+                        snprintf(log_message, sizeof(log_message), "[%s] Monitoring stopped for: %s\n", time_str, source);
+                        printf("%s",log_message);
+                        write(fd_out,sizeof(log_message)+1,sizeof(int));
+                        write(fd_out,log_message,sizeof(log_message)+1);
+                        write(fd_log,log_message,sizeof(log_message)+1);
+                        }
+                }
+                else if(!strcmp(command,"status")){
+                    if(search(info_list,source,-1,&watch_info) == 0){
+                        snprintf(log_message, sizeof(log_message), "[%s] Directory not monitored: %s\n", time_str, source);
+                        printf("%s",log_message);
+                    }
+                    snprintf(log_message, sizeof(log_message), "[%s] Status requested for: %s\n", time_str, source);
+                    printf("%s",log_message);
+                    write(fd_log,log_message,sizeof(log_message)+1);
+                    write(fd_out,sizeof(log_message)+1,sizeof(int));
+                    write(fd_out,log_message,sizeof(log_message)+1);
+                    snprintf(log_message, sizeof(log_message), "Directory: %s\nTarget: %s\nLast Sync: %s\nErrors: %d\nStatus:%s",source,GetTarget(watch_info),GetSyncTime(watch_info),GetErrorCount(watch_info),IsSyncing(watch_info));
+                    printf("%s",log_message);
+                    write(fd_log,log_message,sizeof(log_message)+1);
+                    write(fd_out,sizeof(log_message)+1,sizeof(int));
+                    write(fd_out,log_message,sizeof(log_message)+1);
+                }
+                else if(!strcmp(command,"sync")){
+                    if(search(info_list,source,-1,&watch_info) == 0){
+                        snprintf(log_message, sizeof(log_message), "[%s] Directory not monitored: %s\n", time_str, source);
+                        printf("%s",log_message);
+                    }
+                    else{
+                        if(!strcmp(IsSyncing(watch_info),"Active")){
+                            snprintf(log_message, sizeof(log_message), "[%s] Sync already in progress: %s\n", time_str, source);
+                            printf("%s",log_message);
+                        }
+                        else{
 
+                        }
+                    }
+                }
+            }  
         }
     }
 
 
-    //Shutdown command was given
+    //Shutdown command was given add pipe communication for console
     now = time(NULL);
     t = localtime(&now);
     strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
@@ -385,37 +525,8 @@ int main(int argc, char* argv[]){
         printf("[%s] Waiting for all active workers to finish.\n", time_str);
         if(waiting>0)
             printf("[%s] Processing remaining queued tasks.\n", time_str);
-        while(waiting>0){
-            if(active_workers < worker_limit){
-                pop(&wait_queue,source,target,filename,mode);
-                waiting--;
-                active_workers++;
-                for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
-                    if(pipes[i][0] == -1){
-                        break;
-                    }
-                }
-                if(pipe(pipes[i]) < 0){
-                    perror("Couldn't open pipe");
-                    exit(1);
-                }
-                if((worker = fork()) == 0){
-                    close(pipes[i][0]); //Close read end for child
-                    execl("./fss_worker","./fss_worker",source,target,filename,mode,NULL);
-                    perror("Couldn't execute worker");
-                    exit(1);
-                }
-                else{
-                    close(pipes[i][1]);//Close write end for parent
-                    search(info_list,source,-1,&watch_info);
-                    activate_sync(&watch_info,worker,i);
-                    active_pid[i] = worker;
-                }
-            }
-            else{
-                pause(); //Wait for SIGCHLD to continue if othe signal is received will go back to pausing
-            }
-        }
+        while(active_workers>0||waiting>0) //Wait until all workers and queued tasks are done until the wait for signal
+            pause();
     }
     unlink(fss_in);
     unlink(fss_out);
