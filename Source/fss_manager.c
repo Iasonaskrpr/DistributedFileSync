@@ -11,8 +11,8 @@
 #include <time.h>
 #include <sys/wait.h>
 #include <errno.h>
-#include "List.h"
-#include "Queue.h"
+#include "../Data_Structs/List.h"
+#include "../Data_Structs/Queue.h"
 
 #define BUF_SIZE 4096
 #define dir_length 256
