@@ -93,6 +93,8 @@ void childaction(){
                 }
                 if((worker = fork()) == 0){
                     close(pipes[i][0]); //Close read end for child
+                    dup2(pipes[i][1],STDOUT_FILENO); //Duplicate pipe write end to stdout so we can write to pipe after exec
+                    close(pipes[i][1]);
                     execl("./fss_worker","./fss_worker",source,target,filename,mode,NULL);//Add parameters
                     perror("Couldn't execute worker");
                     exit(1);
@@ -332,6 +334,8 @@ int main(int argc, char* argv[]){
             }
             if((worker = fork()) == 0){
                 close(pipes[i][0]); //Close read end for child
+                dup2(pipes[i][1],STDOUT_FILENO); //Duplicate pipe write end to stdout so we can write to pipe after exec
+                close(pipes[i][1]);
                 execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);//Add parameters
                 perror("Couldn't execute worker");
                 exit(1);
@@ -385,7 +389,8 @@ int main(int argc, char* argv[]){
                     }
                     if((worker = fork()) == 0){
                         close(pipes[i][0]); //Close read end for child
-
+                        dup2(pipes[i][1],STDOUT_FILENO); //Duplicate pipe write end to stdout so we can write to pipe after exec
+                        close(pipes[i][1]);
                         execl("./fss_worker","./fss_worker",GetSource(watch_info),GetTarget(watch_info),event->name,mode,NULL);
                         perror("Couldn't execute worker");
                         exit(1);
@@ -449,6 +454,8 @@ int main(int argc, char* argv[]){
                             }
                             if((worker = fork()) == 0){
                                 close(pipes[i][0]); //Close read end for child
+                                dup2(pipes[i][1],STDOUT_FILENO); //Duplicate pipe write end to stdout so we can write to pipe after exec
+                                close(pipes[i][1]);
                                 execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);
                                 perror("Couldn't execute worker");
                                 exit(1);
@@ -532,6 +539,8 @@ int main(int argc, char* argv[]){
                                 }
                                 if((worker = fork()) == 0){
                                     close(pipes[i][0]); //Close read end for child
+                                    dup2(pipes[i][1],STDOUT_FILENO); //Duplicate pipe write end to stdout so we can write to pipe after exec
+                                    close(pipes[i][1]);
                                     execl("./fss_worker","./fss_worker",source,target,"ALL","FULL",NULL);
                                     perror("Couldn't execute worker");
                                     exit(1);
