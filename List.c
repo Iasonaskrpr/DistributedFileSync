@@ -77,9 +77,6 @@ int delete(list* head,const char* name,int wd){
     }
     return 0;
 }
-void update_sync_time(info** data,const char* time){
-    strcpy((*data)->last_sync_time, time);
-}
 void activate_sync(info** data,pid_t sync,int pipe_index){
     (*data)->active_sync = 1; 
     (*data)->child_syncing = sync;
@@ -118,6 +115,7 @@ void deactivate_by_pid(list* head,pid_t id,int* pipe_index){ //Deactivate sync a
             cur->data->active_sync = 0;
             *pipe_index = cur->data->pipe_index;
             cur->data->pipe_index = -1;
+            UpdateSyncTime(cur);
             return;
         }
         cur = cur->next;
@@ -154,4 +152,25 @@ void UpdateSyncTime(info** data){
     char time_str[20];
     strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
     strcpy((*data)->last_sync_time,time_str);
+}
+void DeactivateWatch(info** data){
+    (*data)->status = 0;
+}
+void ActivateWatch(info** data,int wd){
+    (*data) ->status = 1;
+    (*data)->wd = wd;
+}
+int IsActive(info* data){
+    return data->status;
+}
+void UpdateErrors(list* head,pid_t id,int err){
+    list* cur = head;
+    while(cur!= NULL){
+        if(cur->data != NULL && cur->data->child_syncing == id){
+            cur->data->error_count = err;
+            return;
+        }
+        cur = cur->next;
+    }
+    return;
 }

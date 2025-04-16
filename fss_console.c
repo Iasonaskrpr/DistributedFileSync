@@ -60,6 +60,9 @@ int main(int argc,char* argv[]){
         read(fd_out,response,size);
         printf("%s",response);
     }
+    read(fd_out,&size,sizeof(int));
+    read(fd_out,response,size);
+    printf("%s",response);
     close(fd_in);
     close(fd_out);
     close(fd_log);

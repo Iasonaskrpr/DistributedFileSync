@@ -17,3 +17,6 @@ int WhoIsSyncing(info* );
 int GetErrorCount(info* );
 void UpdateSyncTime(info** );
 char* GetSyncTime(info*);
+void DeactivateWatch(info**);
+int IsActive(info*);
+void ActivateWatch(info**,int);
