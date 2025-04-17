@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <sys/types.h>
+#include <time.h>
 #include "List.h"
 typedef struct node list;
 struct sync_info_mem_store{
@@ -20,8 +21,8 @@ struct node{
     list* next;
     list* previous;
 };
-void create_info(info** data1,char* source_dir,char* target_dir,char* last_sync_time,int wd,int status,int child_syncing){
-    info** data;
+void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_time,int wd,int status,int child_syncing){
+    *data = malloc(sizeof(info*));
     (*data)->source_dir = malloc(257);
     (*data)->target_dir = malloc(257);
     (*data)->last_sync_time = malloc(30);
@@ -33,7 +34,6 @@ void create_info(info** data1,char* source_dir,char* target_dir,char* last_sync_
     (*data)->error_count = 0;
     (*data)->active_sync = 0;
     (*data)->pipe_index = -1;
-    data1 = data;
 }
 void delete_info(info* data){
     free(data->source_dir);
@@ -52,12 +52,13 @@ void insert(list* head,info* data){
        head->data = data;
        return;
     }
-    list* cur = head;
     list* in;
+    list* cur = head;
     list_init(&in);
+    while (cur->next) cur = cur->next;
+    cur->next = in;
     in->previous = cur;
     in->data = data;
-    cur->next = in;
 }
 int delete(list* head,const char* name,int wd){
     list* cur = head;
@@ -69,7 +70,7 @@ int delete(list* head,const char* name,int wd){
             if(cur->previous!=NULL){
                 cur->previous->next = cur->next;
             }
-            
+            delete_info(cur->data);
             free(cur);
             return 1;
         }
@@ -85,7 +86,7 @@ void activate_sync(info** data,pid_t sync,int pipe_index){
 int search(list* head,const char* name,int wd,info** status){ //Search either by name or watch descriptor
     list* cur = head;
     while(cur!= NULL){
-        if(cur->data != NULL && !strcmp(cur->data->source_dir,name)){
+        if(cur->data != NULL && name!=NULL &&!strcmp(cur->data->source_dir,name)){
             *status = cur->data;
             return 1;
         }
@@ -115,7 +116,7 @@ void deactivate_by_pid(list* head,pid_t id,int* pipe_index){ //Deactivate sync a
             cur->data->active_sync = 0;
             *pipe_index = cur->data->pipe_index;
             cur->data->pipe_index = -1;
-            UpdateSyncTime(cur);
+            UpdateSyncTime(&(cur->data));
             return;
         }
         cur = cur->next;

@@ -12,11 +12,10 @@ char* fss_out = "fss_out";
 int main(int argc,char* argv[]){
     char logfile[50];
     int fd_log,fd_in,fd_out;
+    int msglen;
     char command[512];
     char response[128];
     char log_message[600];
-    int size;
-    char command_type[20];
     struct tm* t;
     time_t now; 
     int size;
@@ -28,7 +27,7 @@ int main(int argc,char* argv[]){
         fprintf(stderr, "Correct use: %s -l <logfile>\n", argv[0]);
         exit(EXIT_FAILURE);
     }
-    if((fd_log = open(logfile,O_WRONLY|O_CREAT|O_TRUNC))<0){
+    if((fd_log = open(logfile,O_WRONLY|O_CREAT|O_TRUNC,0644))<0){
         perror("Couldn't open logfile");
         exit(EXIT_FAILURE);
     }
@@ -44,16 +43,15 @@ int main(int argc,char* argv[]){
         if((size = read(STDIN_FILENO,command,sizeof(command))) <= 0){
             perror("Error reading command");
         }
-        command[size] = '\0';
-        size++;
-        write(fd_in,&size,sizeof(int));
-        write(fd_in,command,size);
+        msglen = strlen(command) + 1;       
+        write(fd_in, &msglen, sizeof(msglen));
+        write(fd_in, command, msglen);
         now = time(NULL);
         t = localtime(&now);
         strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
-        snprintf(log_message,sizeof(log_message),"[%s] Command %s",time_str,command);
-        write(fd_log,log_message,sizeof(command));
-        if(!strcmp(command,"shutdown")){
+        snprintf(log_message,strlen(log_message),"[%s] Command %s",time_str,command);
+        write(fd_log,log_message,strlen(log_message));
+        if(!strcmp(command,"shutdown\n")){
             break;
         }
         read(fd_out,&size,sizeof(int));
