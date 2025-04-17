@@ -5,11 +5,12 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <string.h>
+#include <errno.h>
 
-char* fss_in = "fss_in";
-char* fss_out = "fss_out";
 
 int main(int argc,char* argv[]){
+    char* fss_in = "../fss_in";
+    char* fss_out = "../fss_out";
     char logfile[50];
     int fd_log,fd_in,fd_out;
     int msglen;
@@ -20,6 +21,7 @@ int main(int argc,char* argv[]){
     time_t now; 
     int size;
     char time_str[20];
+
     if (argc == 3 && !strcmp(argv[1], "-l")) {
         strcpy(logfile, argv[2]);
     } 
@@ -31,27 +33,32 @@ int main(int argc,char* argv[]){
         perror("Couldn't open logfile");
         exit(EXIT_FAILURE);
     }
+    
     if((fd_in=open(fss_in,O_RDWR)) < 0){
-        perror("Can't open in pipe");
-        exit(1);
+        perror("open failed");
+        exit(EXIT_FAILURE);
     }
     if((fd_out=open(fss_out,O_RDWR)) < 0){
-        perror("Can't open out pipe");
-        exit(1);
+        perror("open failed");
+        exit(EXIT_FAILURE);
+        
     }
+    printf("Going in\n");
+    fflush(stdout);
     while(1){
         if((size = read(STDIN_FILENO,command,sizeof(command))) <= 0){
             perror("Error reading command");
-        }
-        msglen = strlen(command) + 1;       
+        } 
+        msglen = strlen(command) + 1;     
         write(fd_in, &msglen, sizeof(msglen));
         write(fd_in, command, msglen);
         now = time(NULL);
         t = localtime(&now);
         strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
-        snprintf(log_message,strlen(log_message),"[%s] Command %s",time_str,command);
+        snprintf(log_message,sizeof(log_message),"[%s] Command %s",time_str,command);
         write(fd_log,log_message,strlen(log_message));
-        if(!strcmp(command,"shutdown\n")){
+        
+        if(!strcmp(command,"shutdown")){
             break;
         }
         read(fd_out,&size,sizeof(int));

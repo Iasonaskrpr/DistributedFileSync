@@ -103,7 +103,7 @@ void exec_worker(){
         close(pipes[i][0]); //Close read end for child
         dup2(pipes[i][1],STDOUT_FILENO); //Duplicate pipe write end to stdout so we can write to pipe after exec
         close(pipes[i][1]);
-        execl("./fss_worker","./fss_worker",source,target,filename,mode,NULL);//Add parameters
+        execl("./worker","worker",source,target,filename,mode,NULL);
         perror("Couldn't execute worker");
         exit(1);
     }
@@ -118,17 +118,20 @@ void exec_worker(){
 //Bad signal handler exec report handling should be done inside main
 void childaction(){ 
     int status_child;
-    int pipe_index;
+    int pipe_index = -1;
     char buf[BUF_SIZE+1];
     pid_t id = waitpid(0,&status_child,WNOHANG);
     if (id > 0) { // If a child has exited
         if (WIFEXITED(status_child)) {
             // Child exited normally
             deactivate_by_pid(info_list,id,&pipe_index);
-            read(pipes[pipe_index][0],buf,BUF_SIZE+1);//Read exec report
+            if (pipe_index < 0) return;
+            int bytes_read = read(pipes[pipe_index][0], buf, BUF_SIZE);
+            if (bytes_read > 0) {
+                write(fd_selfpipe[1], &id, sizeof(pid_t));
+                write(fd_selfpipe[1], buf, bytes_read); // Only write valid bytes!
+            }
             close(pipes[pipe_index][0]);
-            write(fd_selfpipe[1],&id,sizeof(pid_t));
-            write(fd_selfpipe[1],buf,BUF_SIZE+1);
             pipes[pipe_index][1] = -1;
             pipes[pipe_index][0] = -1;
             active_workers--;
@@ -189,7 +192,7 @@ int main(int argc, char* argv[]){
     static struct sigaction act;
     char command[20];
     char buf[BUF_SIZE+1];
-    int i;
+    int i = 0;
     fd_set read_fds;
     int present;
     struct inotify_event *event;
@@ -221,6 +224,8 @@ int main(int argc, char* argv[]){
     int shutdown = 0;
     int wd;
     int msglen; //Length of message specified before message sent
+    list_init(&info_list);
+
     for(int i = 1; i<argc;i+=2){
         if(!strcmp(argv[i],"-l")){
             logfile = argv[i+1];
@@ -326,6 +331,7 @@ int main(int argc, char* argv[]){
         if (fd_selfpipe[0] > max_fd) max_fd = fd_selfpipe[0];
         actvt = select(max_fd+1, &read_fds, NULL,NULL,NULL);
         if(actvt < 0){
+            if (errno == EINTR) continue;
             perror("Error in select");
             exit(1);
         }
@@ -425,7 +431,7 @@ int main(int argc, char* argv[]){
                     snprintf(log_message, sizeof(log_message), "[%s] Status requested for: %s\n", time_str, source);
                     write(fd_log,log_message,strlen(log_message)+1);
                     printf("%s",log_message);
-                    if(GetStatus(watch_info) == 1)
+                    if(IsActive(watch_info) == 1)
                         snprintf(log_message, sizeof(log_message), "Directory: %s\nTarget: %s\nLast Sync: %s\nErrors: %d\nStatus:%s",source,GetTarget(watch_info),GetSyncTime(watch_info),GetErrorCount(watch_info),"Active");
                     else
                         snprintf(log_message, sizeof(log_message), "Directory: %s\nTarget: %s\nLast Sync: %s\nErrors: %d\nStatus:%s",source,GetTarget(watch_info),GetSyncTime(watch_info),GetErrorCount(watch_info),"Inactive");    

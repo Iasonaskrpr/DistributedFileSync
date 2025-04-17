@@ -22,7 +22,7 @@ struct node{
     list* previous;
 };
 void create_info(info** data,char* source_dir,char* target_dir,char* last_sync_time,int wd,int status,int child_syncing){
-    *data = malloc(sizeof(info*));
+    *data = malloc(sizeof(info));
     (*data)->source_dir = malloc(257);
     (*data)->target_dir = malloc(257);
     (*data)->last_sync_time = malloc(30);
