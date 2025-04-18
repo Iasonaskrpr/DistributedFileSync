@@ -348,7 +348,6 @@ int main(int argc, char* argv[]){
                     msglen = strlen(pipe_buffer);
                     safe_write(fd_out,&msglen,sizeof(int));
                     safe_write(fd_out,pipe_buffer,msglen);
-                    safe_write(fd_log,pipe_buffer,msglen);
                     continue;
                 }
                 now = time(NULL);
@@ -360,30 +359,33 @@ int main(int argc, char* argv[]){
                 }
                 if(!strcmp(command, "add")){
                     if(search(info_list,source,-1,&watch_info) == 1 && IsActive(watch_info) == 1){
-                        snprintf(log_message, sizeof(log_message), "[%s] Already in queue: %s\n", time_str, source);
+                        snprintf(log_message, sizeof(log_message), "[%s] Already monitored: %s\n", time_str, source);
                         msglen = strlen(log_message)+1;
                         safe_write(fd_out,&msglen,sizeof(int));
                         safe_write(fd_out,log_message,msglen);
                     }
                     else{
                         wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
+                        push(&wait_queue,source,target,"ALL","FULL");
+                        waiting++;
+                        now = time(NULL);
+                        t = localtime(&now);
+                        strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
                         create_info(&watch_info,source,target,time_str,wd,1,-1);
                         insert(info_list,watch_info);
                         snprintf(log_message, sizeof(log_message), "[%s] Added directory: %s -> %s\n", time_str, source, target);
-                        safe_write(fd_log,log_message,strlen(log_message));
+                        msglen = strlen(log_message);
+                        safe_write(fd_log,log_message,msglen);
                         printf("%s",log_message);
                         snprintf(log_message, sizeof(log_message), "Monitoring started for %s\n", source);
                         safe_write(fd_log,log_message,strlen(log_message));
-                        msglen = strlen(log_message)+1;
-                        safe_write(fd_out,&msglen,sizeof(int));
-                        safe_write(fd_out,log_message,msglen);
+                        printf("%s",log_message);
                         fflush(stdout);
-                        push(&wait_queue,source,target,"ALL","FULL");
-                        waiting++;
                         if(active_workers < worker_limit){
-                            exec_worker();
+                            printf("Launching worker\n");
+                            exec_worker();    
                             waiting--;
-                        }
+                            }
                     }
                 }
                 else if(!strcmp(command,"cancel")){
@@ -394,7 +396,6 @@ int main(int argc, char* argv[]){
                         safe_write(fd_out,log_message,msglen);
                     }
                     else{
-                        printf("%d\n",GetWD(watch_info));
                         if (inotify_rm_watch(fd_inot, GetWD(watch_info)) == -1) {
                             perror("inotify_rm_watch failed");
                             continue;

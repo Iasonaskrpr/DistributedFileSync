@@ -19,6 +19,8 @@ int main(int argc,char* argv[]){
     char log_message[600];
     struct tm* t;
     time_t now; 
+    int r;
+    int bytes_read;
     int size;
     char time_str[20];
 
@@ -70,9 +72,9 @@ int main(int argc,char* argv[]){
             perror("Failed to read message size");
             exit(1);
         }
-        int bytes_read = 0;
+        bytes_read = 0;
         while (bytes_read < msglen) {
-            int r = read(fd_out, response,msglen);
+            r = read(fd_out, response + bytes_read,msglen - bytes_read);
             if (r <= 0) {
                 perror("Failed to read full message");
                 exit(1);
@@ -87,10 +89,17 @@ int main(int argc,char* argv[]){
         printf("%s", response);
         fflush(stdout);
     }
+    bytes_read = 0;
     read(fd_out,&size,sizeof(int));
-    read(fd_out,response,size);
+    while((r = read(fd_out,response+bytes_read,size-bytes_read)) > 0){
+        bytes_read += r;
+    }
+    if (bytes_read < sizeof(response)) {
+        response[bytes_read] = '\0';
+    } else {
+        response[sizeof(response) - 1] = '\0'; 
+    }
     printf("%s",response);
-    fflush(stdout);
     close(fd_in);
     close(fd_out);
     close(fd_log);
