@@ -62,14 +62,14 @@ int main(int argc,char* argv[]){
     strcpy(mode,argv[4]);
     if(!strcmp(filename,"ALL")&& !strcmp(mode,"FULL")){ //Create target directory and copy all files to it
         if((source_dir = opendir(source)) == NULL){
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Source directory\nERRORS:%s\nEXEC_REPORT_END",source,target,strerror(errno));
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Source directory\nERRORS:%s\nEXEC_REPORT_END\n",source,target,strerror(errno));
             write(STDOUT_FILENO,report,strlen(report)+1);
             fflush(stdout);
             exit(EXIT_SUCCESS);
         }
         if(stat(target,&st) == -1){ //Check if target directory exists if not create it
             if(mkdir(target,0755) != 0){
-                snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Target directory\nERRORS:%s\nEXEC_REPORT_END",source,target,strerror(errno));
+                snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Target directory\nERRORS:%s\nEXEC_REPORT_END\n",source,target,strerror(errno));
                 write(STDOUT_FILENO,report,strlen(report)+1);
                 fflush(stdout);
                 exit(EXIT_SUCCESS);
@@ -90,15 +90,15 @@ int main(int argc,char* argv[]){
 
         }
         if(skipped == 0)
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:%d files copied\nEXEC_REPORT_END",source,target,copied);
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:%d files copied\nEXEC_REPORT_END\n",source,target,copied);
         else if(copied == 0)
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:%d files skipped\nERRORS:%s\nEXEC_REPORT_END",source,target,skipped,errors);
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:%d files skipped\nERRORS:%s\nEXEC_REPORT_END\n",source,target,skipped,errors);
         else
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:PARTIAL\nSOURCE:%s\nTARGET:%s\nDETAILS:%d files copied,%d files skipped\nERRORS:%s\nEXEC_REPORT_END",source,target,copied,skipped,errors);
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:FULL\nSTATUS:PARTIAL\nSOURCE:%s\nTARGET:%s\nDETAILS:%d files copied,%d files skipped\nERRORS:%s\nEXEC_REPORT_END\n",source,target,copied,skipped,errors);
     }
     else if(!strcmp(mode,"ADDED") ){
         if((source_dir = opendir(source)) == NULL){
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:ADDED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Source directory\nERRORS:%s\nEXEC_REPORT_END",source,target,strerror(errno));
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:ADDED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Source directory\nERRORS:%s\nEXEC_REPORT_END\n",source,target,strerror(errno));
             write(STDOUT_FILENO,report,strlen(report)+1);
             fflush(stdout);
             exit(EXIT_SUCCESS);
@@ -110,13 +110,13 @@ int main(int argc,char* argv[]){
         if(stat(src_path,&st) == -1 || copyfile(src_path,target_path) == 1) skipped ++; 
         else copied++;
         if(skipped)
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:ADDED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't add file to target\nERRORS:\n-File: %s-%s\nEXEC_REPORT_END",source,target,filename,strerror(errno));
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:ADDED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't add file to target\nERRORS:\n-File: %s-%s\nEXEC_REPORT_END\n",source,target,filename,strerror(errno));
         else
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:ADDED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END",source,target,filename);
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:ADDED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END\n",source,target,filename);
     }
     else if(!strcmp(mode,"MODIFIED")){
         if((source_dir = opendir(source)) == NULL){
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:MODIFIED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Source directory\nERRORS:%s\nEXEC_REPORT_END",source,target,strerror(errno));
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:MODIFIED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Can't open Source directory\nERRORS:%s\nEXEC_REPORT_END\n",source,target,strerror(errno));
             write(STDOUT_FILENO,report,strlen(report)+1);
             fflush(stdout);
             exit(EXIT_SUCCESS);
@@ -128,9 +128,9 @@ int main(int argc,char* argv[]){
         if(stat(src_path,&st) == -1 || copyfile(src_path,target_path) == 1) skipped ++; 
         else copied++;
         if(skipped)
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:MODIFIED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't add file to target\nERRORS:\n-File%s-%s\nEXEC_REPORT_END",source,target,filename,strerror(errno));
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:MODIFIED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't add file to target\nERRORS:\n-File%s-%s\nEXEC_REPORT_END\n",source,target,filename,strerror(errno));
         else
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:MODIFIED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END",source,target,filename);
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:MODIFIED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END\n",source,target,filename);
     }
     else if(!strcmp(mode,"DELETED")){
         int fd_target;
@@ -144,11 +144,11 @@ int main(int argc,char* argv[]){
             }
         }
         else
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:DELETED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't find file\nERRORS:\n-File:%s-%s\nEXEC_REPORT_END",source,target,filename,strerror(errno));
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:DELETED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't find file\nERRORS:\n-File:%s-%s\nEXEC_REPORT_END\n",source,target,filename,strerror(errno));
         if(skipped)
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:DELETED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't remove file\nERRORS:\n-File:%s-%s\nEXEC_REPORT_END",source,target,filename,strerror(errno));
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:DELETED\nSTATUS:ERROR\nSOURCE:%s\nTARGET:%s\nDETAILS:Couldn't remove file\nERRORS:\n-File:%s-%s\nEXEC_REPORT_END\n",source,target,filename,strerror(errno));
         else
-            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:DELETED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END",source,target,filename);
+            snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:DELETED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END\n",source,target,filename);
     }
     write(STDOUT_FILENO,report,strlen(report)+1);
     fflush(stdout);

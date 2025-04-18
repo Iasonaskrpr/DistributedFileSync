@@ -39,7 +39,7 @@ Queue.o: $(DATA_DIR)/Queue.c
 
 # Clean
 clean:
-	rm -f *.o $(MANAGER_EXEC) $(CONSOLE_EXEC) $(WORKER_EXEC)
+	rm -f *.o $(MANAGER_EXEC) $(CONSOLE_EXEC) $(WORKER_EXEC) fss_out fss_in logfile.txt consolelogfile.txt
 
 # Run (manager in background, console in foreground)
 run: all
