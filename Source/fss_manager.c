@@ -10,6 +10,7 @@
 #include <sys/inotify.h>
 #include <time.h>
 #include <ctype.h>
+#include <sys/signalfd.h>
 #include <sys/wait.h>
 #include <errno.h>
 #include "../Data_Structs/List.h"
@@ -201,7 +202,10 @@ int main(int argc, char* argv[]){
     list_init(&info_list);
     sigemptyset(&mask);
     sigaddset(&mask, SIGCHLD);
-    sigprocmask(SIG_BLOCK, &mask, NULL);
+    if (sigprocmask(SIG_BLOCK, &mask, NULL) == -1) {
+        perror("sigprocmask");
+        exit(EXIT_FAILURE);
+    }
     for(int i = 1; i<argc;i+=2){
         if(!strcmp(argv[i],"-l")){
             logfile = argv[i+1];
@@ -248,7 +252,7 @@ int main(int argc, char* argv[]){
         perror("Can't make out pipe");
         exit(1);
     }
-    if((fd_in=open(fss_in,O_RDWR)) < 0){
+    if((fd_in=open(fss_in,O_RDWR|O_NONBLOCK)) < 0){
         perror("Can't open in pipe");
         exit(1);
     }
@@ -300,7 +304,7 @@ int main(int argc, char* argv[]){
         FD_ZERO(&read_fds);
         FD_SET(fd_inot, &read_fds);  // Add inotify FD to read set
         FD_SET(fd_in, &read_fds);     // Add pipe FD to read set
-        FD_SET(fd_signal,&read_fds); //Add self pipe to do non signal safe work from main
+        FD_SET(fd_signal,&read_fds); //Use signalfd instead of self pipe
         max_fd = fd_inot;
         if (fd_in > max_fd) max_fd = fd_in;
         if (fd_signal > max_fd) max_fd = fd_signal;
@@ -319,20 +323,23 @@ int main(int argc, char* argv[]){
             event_index = 0;
             while(event_index<length){ //We read all events that occured
                 event = (struct inotify_event *) &inotify_buffer[event_index];
-                if (event->mask & IN_MODIFY)
-                    strcpy(mode,"MODIFIED");
-                else if (event->mask & IN_DELETE)
-                    strcpy(mode,"DELETED");
-                else if(event->mask & IN_CREATE)
-                    strcpy(mode,"ADDED");
-                search(info_list,NULL,event->wd,&watch_info);
-                push(&wait_queue,GetSource(watch_info),GetTarget(watch_info),event->name,mode);
-                waiting++;
-                if(active_workers<worker_limit){
-                    exec_worker();
-                    waiting--;
+                if(event->len > 0 && event->name[0] != '\0'){
+                    if (event->mask & IN_MODIFY)
+                        strcpy(mode,"MODIFIED");
+                    else if (event->mask & IN_DELETE)
+                        strcpy(mode,"DELETED");
+                    else if(event->mask & IN_CREATE)
+                        strcpy(mode,"ADDED");
+                    search(info_list,NULL,event->wd,&watch_info);
+                    if(strcmp(IsSyncing(watch_info),"Active")){ //Only sync if directory isnt already syncing
+                        push(&wait_queue,GetSource(watch_info),GetTarget(watch_info),event->name,mode);
+                        waiting++;
+                        if(active_workers<worker_limit){
+                            exec_worker();
+                            waiting--;
+                        }
+                    }
                 }
-                
                 event_index += sizeof(struct inotify_event) + event->len;
             }
         }
@@ -366,6 +373,13 @@ int main(int argc, char* argv[]){
                     }
                     else{
                         wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
+                        if(wd == -1){
+                            snprintf(log_message,sizeof(log_message),"[%s] Failed to monitor %s: %s\n",time_str,source,strerror(errno));
+                            msglen = strlen(log_message)+1;
+                            safe_write(fd_out,&msglen,sizeof(int));
+                            safe_write(fd_out,log_message,msglen);
+                            continue;
+                        }
                         push(&wait_queue,source,target,"ALL","FULL");
                         waiting++;
                         now = time(NULL);
@@ -375,6 +389,8 @@ int main(int argc, char* argv[]){
                         insert(info_list,watch_info);
                         snprintf(log_message, sizeof(log_message), "[%s] Added directory: %s -> %s\n", time_str, source, target);
                         msglen = strlen(log_message);
+                        safe_write(fd_out,&(msglen),sizeof(int));
+                        safe_write(fd_out,log_message,msglen);
                         safe_write(fd_log,log_message,msglen);
                         printf("%s",log_message);
                         snprintf(log_message, sizeof(log_message), "Monitoring started for %s\n", source);
@@ -382,7 +398,6 @@ int main(int argc, char* argv[]){
                         printf("%s",log_message);
                         fflush(stdout);
                         if(active_workers < worker_limit){
-                            printf("Launching worker\n");
                             exec_worker();    
                             waiting--;
                             }
@@ -461,49 +476,55 @@ int main(int argc, char* argv[]){
                         }
                     }
                 }
-            }  
+            }
         }
         if(FD_ISSET(fd_signal,&read_fds)){ //Handle children exiting here
-            while ((id = waitpid(-1,&status_child,WNOHANG) )> 0) { // If a child has exited
-                if (WIFEXITED(status_child)) {
-                    deactivate_by_pid(info_list,id,&pipe_index);
-                    if (pipe_index < 0) break;
-                    ssize_t n;
-                    size_t total = 0;
-                    while ((n = read(pipes[pipe_index][0], buf + total, BUF_SIZE - total)) > 0) {
-                        total += n;
-                        if (total >= BUF_SIZE) break;
-                    } 
-                    close(pipes[pipe_index][0]);
-                    pipes[pipe_index][1] = -1;
-                    pipes[pipe_index][0] = -1;
-                    active_workers--;
-                    buf[total] = '\0';
-                    read_exec_report(buf,operation,status,&cop,&skp,filename,source,target,errors,&error);
-                    now = time(NULL);
-                    t = localtime(&now);
-                    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
-                    if(cop == 0&& skp == 0){
-                        if(error == 0)
-                            snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [ %s]\n", time_str, source, target,id,operation,status,filename);
-                        else
-                            snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [%s]\n", time_str, source, target,id,operation,status,errors);
-                    }
-                    else{
-                        if(skp == 0){
-                            snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [%d files copied]\n", time_str, source, target,id,operation,status,cop);
+            struct signalfd_siginfo siginfo;
+            ssize_t s = read(fd_signal, &siginfo, sizeof(siginfo)); //Read signal info if not select will always see it as ready for read 
+            if (s != sizeof(siginfo)) 
+                perror("read signalfd");
+            else{
+                while ((id = waitpid(-1,&status_child,WNOHANG) )> 0) { // If a child has exited
+                    if (WIFEXITED(status_child)) {
+                        deactivate_by_pid(info_list,id,&pipe_index);
+                        if (pipe_index < 0) break;
+                        ssize_t n;
+                        size_t total = 0;
+                        while ((n = read(pipes[pipe_index][0], buf + total, BUF_SIZE - total)) > 0) {
+                            total += n;
+                            if (total >= BUF_SIZE) break;
+                        } 
+                        close(pipes[pipe_index][0]);
+                        pipes[pipe_index][1] = -1;
+                        pipes[pipe_index][0] = -1;
+                        active_workers--;
+                        buf[total] = '\0';
+                        read_exec_report(buf,operation,status,&cop,&skp,filename,source,target,errors,&error);
+                        now = time(NULL);
+                        t = localtime(&now);
+                        strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
+                        if(cop == 0&& skp == 0){
+                            if(error == 0)
+                                snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [%s]\n", time_str, source, target,id,operation,status,filename);
+                            else
+                                snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [%s]\n", time_str, source, target,id,operation,status,errors);
                         }
                         else{
-                            snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [%d files copied, %d skipped]\n", time_str, source, target,id,operation,status,cop,skp);
+                            if(skp == 0){
+                                snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [%d files copied]\n", time_str, source, target,id,operation,status,cop);
+                            }
+                            else{
+                                snprintf(log_message, sizeof(log_message), "[%s] [%s] [%s] [%d] [%s] [%s] [%d files copied, %d skipped]\n", time_str, source, target,id,operation,status,cop,skp);
+                            }
+                            printf("[%s] Sync completed %s -> %s Errors:%d\n",time_str,source,target,error);
+                            fflush(stdout);
                         }
-                        printf("[%s] Sync completed %s -> %s Errors:%d\n",time_str,source,target,error);
-                        fflush(stdout);
-                    }
-                    UpdateErrors(info_list,id,error);
-                    safe_write(fd_log,log_message,strlen(log_message));
-                    if(waiting>0){
-                        exec_worker();
-                        waiting--;
+                        UpdateErrors(info_list,id,error);
+                        safe_write(fd_log,log_message,strlen(log_message));
+                        if(waiting>0){
+                            exec_worker();
+                            waiting--;
+                        }
                     }
                 }
             }

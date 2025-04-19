@@ -6,7 +6,24 @@
 #include <sys/stat.h>
 #include <string.h>
 #include <errno.h>
+int valid_command(const char* command){
+    char source[256];
+    char target[256];
+    char com[256];
+    int parsed = sscanf(command, "%s %s %s",com, source, target);
+    if (parsed < 1) return 0;
 
+    if (strcmp(com, "shutdown") == 0) {
+        return 1;
+    }
+    if (strcmp(com, "add") == 0) {
+        return (parsed == 3); 
+    }
+    if (strcmp(com, "cancel") == 0 || strcmp(com, "status") == 0 || strcmp(com, "sync") == 0) {
+        return (parsed >= 2); 
+    }
+    return 0; 
+}
 
 int main(int argc,char* argv[]){
     char* fss_in = "fss_in";
@@ -36,17 +53,22 @@ int main(int argc,char* argv[]){
         exit(EXIT_FAILURE);
     }
     
-    while((fd_in=open(fss_in,O_RDWR)) < 0){
-        perror("open failed");
+    if((fd_in=open(fss_in,O_WRONLY)) < 0){ //Pipe may not be open yet, give 1 second to manager to open and try again
         sleep(1);
     }
-    while((fd_out=open(fss_out,O_RDWR)) < 0){
-        perror("open failed");
+    if((fd_in=open(fss_in,O_WRONLY)) < 0){ //If still cant open pipe exit, something probably went wrong
+        perror("fss_in pipe can't open");
+        exit(EXIT_FAILURE);
+    }
+
+    if((fd_out=open(fss_out,O_RDONLY)) < 0){
         sleep(1);
         
     }
-    printf("Going in\n");
-    fflush(stdout);
+    if((fd_out=open(fss_out,O_RDONLY)) < 0){ 
+        perror("fss_in pipe can't open");
+        exit(EXIT_FAILURE);
+    }
     while(1){
         if((size = read(STDIN_FILENO,command,sizeof(command))) <= 0){
             perror("Error reading command");
@@ -54,17 +76,22 @@ int main(int argc,char* argv[]){
         } 
         command[size] = '\0';
         msglen = size + 1;     
-        if (write(fd_in, &msglen, sizeof(msglen)) != sizeof(msglen) ||
-            write(fd_in, command, msglen) != msglen) {
-            perror("write to fss_in");
-            break;
+        if(!valid_command(command)){
+            printf("Invalid Command\n");
+            fflush(stdout);
+            continue;
         }
         now = time(NULL);
         t = localtime(&now);
         strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
         snprintf(log_message,sizeof(log_message),"[%s] Command %s",time_str,command);
         write(fd_log,log_message,strlen(log_message));
-        
+
+        if (write(fd_in, &msglen, sizeof(msglen)) != sizeof(msglen) ||
+            write(fd_in, command, msglen) != msglen) {
+            perror("write to fss_in");
+            break;
+        }
         if(!strncmp(command,"shutdown", 8)){
             break;
         }
