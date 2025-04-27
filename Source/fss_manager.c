@@ -45,21 +45,23 @@ int safe_write(int fd,const void* buffer,int length){
     return total_written;
 }
 
-void read_exec_report(const char* report,char* op,char* stat,int* copied,int* skipped,char* filename,char* source,char* target,char* errors,int* err) {
+void read_exec_report(const char* report, char* op, char* stat, int* copied, int* skipped, char* filename, char* source, char* target, char* errors, int* err) {
     const char* ptr = report;
     char line[256];
     char file[64], error[128];
     errors[0] = '\0';
     filename[0] = '\0';
     *copied = *skipped = 0;
+
     while (*ptr) {
         int i = 0;
-        while (*ptr && *ptr != '\n') {//Read entire line
+        while (*ptr && *ptr != '\n') {  // Read entire line
             line[i] = *ptr++;
             i++;
         }
         if (*ptr == '\n') ptr++;
         line[i] = '\0';
+
         if (!strncmp(line, "OPERATION:", 10)) {
             sscanf(line, "OPERATION: %s", op);
         } 
@@ -74,16 +76,25 @@ void read_exec_report(const char* report,char* op,char* stat,int* copied,int* sk
                 sscanf(details, "%d files copied, %d skipped", copied, skipped);
             } 
             else {
+                // If details contain general error messages (e.g., "Can't open Source directory")
                 sscanf(details, "%[^\n]", filename);
             }
         }
-        else if(!strncmp(line, "SOURCE:",7)){
+        else if (!strncmp(line, "SOURCE:", 7)) {
             sscanf(line, "SOURCE: %s", source);
         } 
-        else if(!strncmp(line, "TARGET:",7)){
+        else if (!strncmp(line, "TARGET:", 7)) {
             sscanf(line, "TARGET: %s", target);
         }
-        else if (!strncmp(line, "- File", 6) ) {
+        else if (!strncmp(line, "ERRORS:", 7)) {
+            // Process error messages from the ERRORS line
+            const char* err_msg = line + 7;
+            while (*err_msg == ' ') 
+                err_msg++;
+            sscanf(err_msg, "%[^\n]", errors);  // Capture the error message (e.g., "No such file or directory")
+            *err += 1;
+        }
+        else if (!strncmp(line, "- File", 6)) {
             if (sscanf(line, "- File %[^:]: %[^\n]", file, error) == 2) {
                 strcat(errors, "File: ");
                 strcat(errors, file);
@@ -95,11 +106,13 @@ void read_exec_report(const char* report,char* op,char* stat,int* copied,int* sk
         }
     }
 }
+
 void exec_worker(){
     int i;
     pid_t worker;
     pop(&wait_queue,source,target,filename,mode);
     for(i=0;i<worker_limit;i++){//Find index for a pipe we connect 
+        
         if(pipes[i][0] == -1){
             break;
         }
@@ -108,6 +121,7 @@ void exec_worker(){
         perror("Couldn't open pipe");
         exit(1);
     }
+    
     if((worker = fork()) == 0){
         close(pipes[i][0]); //Close read end for child
         dup2(pipes[i][1],STDOUT_FILENO); //Duplicate pipe write end to stdout so we can write to pipe after exec
@@ -118,7 +132,7 @@ void exec_worker(){
     }
     else{
         close(pipes[i][1]);//Close write end for parent
-        search(info_list,source,-1,&watch_info);
+        search(info_list,source,-1,NULL,&watch_info);
         activate_sync(&watch_info,worker,i);
     }
     active_workers++;
@@ -151,7 +165,7 @@ void read_config_line(char* source,char* target,char* config,int* i){
     source[ind] = '\0';
     (*i)++;
     ind = 0;
-    while(config[*i] != '\n'){
+    while(config[*i] != '\n'&& config[*i] != '\0'){
         target[ind] = config[*i];
         ind++;
         (*i)++;
@@ -164,7 +178,6 @@ int main(int argc, char* argv[]){
     char* fss_in = "fss_in";
     char* fss_out = "fss_out";
     int waiting =0;
-    int worker_limit = -1;
     char command[20];
     int fd_log;
     char buf[BUF_SIZE+1];
@@ -279,6 +292,15 @@ int main(int argc, char* argv[]){
     while(config_index < config_length){
         read_config_line(source,target,config_buf,&config_index);
         wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
+        if(wd == -1){
+            now = time(NULL);
+            t = localtime(&now);
+            strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
+            snprintf(log_message,sizeof(log_message),"[%s] Failed to monitor %s: %s\n",time_str,source,strerror(errno));
+            msglen = strlen(log_message);
+            printf("%s",log_message);
+            continue;
+        }
         push(&wait_queue,source,target,"ALL","FULL");
         waiting++;
         now = time(NULL);
@@ -330,7 +352,7 @@ int main(int argc, char* argv[]){
                         strcpy(mode,"DELETED");
                     else if(event->mask & IN_CREATE)
                         strcpy(mode,"ADDED");
-                    search(info_list,NULL,event->wd,&watch_info);
+                    search(info_list,NULL,event->wd,NULL,&watch_info);
                     if(strcmp(IsSyncing(watch_info),"Active")){ //Only sync if directory isnt already syncing
                         push(&wait_queue,GetSource(watch_info),GetTarget(watch_info),event->name,mode);
                         waiting++;
@@ -365,7 +387,7 @@ int main(int argc, char* argv[]){
                     break;
                 }
                 if(!strcmp(command, "add")){
-                    if(search(info_list,source,-1,&watch_info) == 1 && IsActive(watch_info) == 1){
+                    if(search(info_list,source,-1,target,&watch_info) == 1 && IsActive(watch_info) == 1){
                         snprintf(log_message, sizeof(log_message), "[%s] Already monitored: %s\n", time_str, source);
                         msglen = strlen(log_message)+1;
                         safe_write(fd_out,&msglen,sizeof(int));
@@ -404,7 +426,7 @@ int main(int argc, char* argv[]){
                     }
                 }
                 else if(!strcmp(command,"cancel")){
-                    if(search(info_list,source,-1,&watch_info) == 0 && IsActive(watch_info)){
+                    if(search(info_list,source,-1,NULL,&watch_info) == 0 && IsActive(watch_info)){
                         snprintf(log_message, sizeof(log_message), "[%s] Directory not monitored: %s\n", time_str, source);
                         msglen = strlen(log_message)+1;
                         safe_write(fd_out,&msglen,sizeof(int));
@@ -424,7 +446,7 @@ int main(int argc, char* argv[]){
                         }
                 }
                 else if(!strcmp(command,"status")){
-                    if(search(info_list,source,-1,&watch_info) == 0){
+                    if(search(info_list,source,-1,NULL,&watch_info) == 0){
                         snprintf(log_message, sizeof(log_message), "[%s] Directory not monitored: %s\n", time_str, source);
                         msglen = strlen(log_message)+1;
                         safe_write(fd_out,&msglen,sizeof(int));
@@ -441,10 +463,9 @@ int main(int argc, char* argv[]){
                     msglen = strlen(log_message)+1;
                     safe_write(fd_out,&msglen,sizeof(int));
                     safe_write(fd_out,log_message,msglen);
-                    safe_write(fd_log,log_message,msglen-1);
                 }
                 else if(!strcmp(command,"sync")){
-                    if(search(info_list,source,-1,&watch_info) == 0){
+                    if(search(info_list,source,-1,NULL,&watch_info) == 0){
                         snprintf(log_message, sizeof(log_message), "[%s] Directory not monitored: %s\n", time_str, source);
                         msglen = strlen(log_message)+1;
                         safe_write(fd_out,&msglen,sizeof(int));
@@ -458,15 +479,24 @@ int main(int argc, char* argv[]){
                             safe_write(fd_out,log_message,msglen);
                         }
                         else{
+                            if(!IsActive(watch_info)){
+                                wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
+                                if(wd == -1){
+                                    snprintf(log_message,sizeof(log_message),"[%s] Failed to activate sync %s: %s\n",time_str,source,strerror(errno));
+                                    msglen = strlen(log_message)+1;
+                                    safe_write(fd_out,&msglen,sizeof(int));
+                                    safe_write(fd_out,log_message,msglen);
+                                    continue;
+                                }
+                                else{
+                                    ActivateWatch(&watch_info,wd);
+                                }    
+                            }
                             snprintf(log_message, sizeof(log_message), "[%s] Syncing directory: %s -> %s\n", time_str, source,GetTarget(watch_info));
                             safe_write(fd_log,log_message,strlen(log_message));
                             msglen = strlen(log_message)+1;
                             safe_write(fd_out,&msglen,sizeof(int));
                             safe_write(fd_out,log_message,msglen);
-                            if(!IsActive(watch_info)){
-                                wd = inotify_add_watch(fd_inot,source,IN_CREATE|IN_DELETE|IN_MODIFY);
-                                ActivateWatch(&watch_info,wd);
-                            }
                             push(&wait_queue,source,GetTarget(watch_info),"ALL","FULL");
                             waiting++;
                             if(active_workers < worker_limit){
@@ -519,7 +549,8 @@ int main(int argc, char* argv[]){
                             printf("[%s] Sync completed %s -> %s Errors:%d\n",time_str,source,target,error);
                             fflush(stdout);
                         }
-                        UpdateErrors(info_list,id,error);
+                        UpdateErrors(info_list,source,error);
+                        error = 0;
                         safe_write(fd_log,log_message,strlen(log_message));
                         if(waiting>0){
                             exec_worker();
@@ -547,7 +578,6 @@ int main(int argc, char* argv[]){
         while(active_workers>0||waiting>0) //Wait until all workers and queued tasks are done until the wait for signal
             pause();
     }
-    
     destroy_list(info_list);
     destroy(wait_queue);
     for(i=0;i<worker_limit;i++){
@@ -559,11 +589,16 @@ int main(int argc, char* argv[]){
     strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
     snprintf(log_message,sizeof(log_message),"[%s] Manager shutdown complete exiting now.\n", time_str);
     msglen = strlen(log_message);
+    fflush(stdout);
     safe_write(fd_out,&msglen,sizeof(int));
     safe_write(fd_out,log_message,msglen);
-    safe_write(fd_log,log_message,msglen);
-    unlink(fss_in);
+    safe_write(fd_log,log_message,msglen); 
+    fsync(fd_out);    
+    fsync(fd_log);
+    sleep(1);        
+    close(fd_out);        
+    close(fd_log); 
     unlink(fss_out);
-    fflush(stdout);
+    unlink(fss_in);
     exit(0);
 }

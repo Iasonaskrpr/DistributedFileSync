@@ -54,7 +54,7 @@ int main(int argc,char* argv[]){
     char errors[2048] = "";
     char filename[256];
     char report[4096];
-    char temp_line[256];
+    char temp_line[300];
     char mode[20];
     strcpy(source,argv[1]);
     strcpy(target,argv[2]);
@@ -133,7 +133,6 @@ int main(int argc,char* argv[]){
             snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:MODIFIED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END\n",source,target,filename);
     }
     else if(!strcmp(mode,"DELETED")){
-        int fd_target;
         snprintf(target_path, sizeof(target_path), "%s/%s", target, filename);
         if(stat(target_path,&st) == 0){
             if(remove(target_path) != 0){
@@ -150,6 +149,7 @@ int main(int argc,char* argv[]){
         else
             snprintf(report,sizeof(report),"EXEC_REPORT_START\nOPERATION:DELETED\nSTATUS:SUCCESS\nSOURCE:%s\nTARGET:%s\nDETAILS:File:%s\nEXEC_REPORT_END\n",source,target,filename);
     }
+    
     write(STDOUT_FILENO,report,strlen(report)+1);
     fflush(stdout);
     exit(EXIT_SUCCESS);

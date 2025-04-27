@@ -32,7 +32,7 @@ int main(int argc,char* argv[]){
     int fd_log,fd_in,fd_out;
     int msglen;
     char command[512];
-    char response[128];
+    char response[4096];
     char log_message[600];
     struct tm* t;
     time_t now; 
@@ -127,6 +127,7 @@ int main(int argc,char* argv[]){
         response[sizeof(response) - 1] = '\0'; 
     }
     printf("%s",response);
+    fflush(stdout);
     close(fd_in);
     close(fd_out);
     close(fd_log);

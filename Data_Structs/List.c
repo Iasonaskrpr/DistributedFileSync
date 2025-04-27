@@ -83,10 +83,10 @@ void activate_sync(info** data,pid_t sync,int pipe_index){
     (*data)->child_syncing = sync;
     (*data)->pipe_index = pipe_index;
 }
-int search(list* head,const char* name,int wd,info** status){ //Search either by name or watch descriptor
+int search(list* head,const char* name,int wd,const char* target,info** status){ //Search either by name or watch descriptor
     list* cur = head;
     while(cur!= NULL){
-        if(cur->data != NULL && name!=NULL &&!strcmp(cur->data->source_dir,name)){
+        if(cur->data != NULL && ((name!=NULL && !strcmp(cur->data->source_dir,name))||(target!=NULL && !strcmp(cur->data->target_dir,target)))){
             *status = cur->data;
             return 1;
         }
@@ -164,10 +164,10 @@ void ActivateWatch(info** data,int wd){
 int IsActive(info* data){
     return data->status;
 }
-void UpdateErrors(list* head,pid_t id,int err){
+void UpdateErrors(list* head,const char* source,int err){
     list* cur = head;
     while(cur!= NULL){
-        if(cur->data != NULL && cur->data->child_syncing == id){
+        if(cur->data != NULL && !strcmp(cur->data->source_dir,source)){
             cur->data->error_count = err;
             return;
         }

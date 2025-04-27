@@ -1,0 +1,65 @@
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_1 -> backup/backup1
+Monitoring started for flat_sample_folder/main_folder_1
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_2 -> backup/backup2
+Monitoring started for flat_sample_folder/main_folder_2
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_3 -> backup/backup3
+Monitoring started for flat_sample_folder/main_folder_3
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_4 -> backup/backup4
+Monitoring started for flat_sample_folder/main_folder_4
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_5 -> backup/backup5
+Monitoring started for flat_sample_folder/main_folder_5
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_6 -> backup/backup6
+Monitoring started for flat_sample_folder/main_folder_6
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_7 -> backup/backup7
+Monitoring started for flat_sample_folder/main_folder_7
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_8 -> backup/backup8
+Monitoring started for flat_sample_folder/main_folder_8
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_9 -> backup/backup9
+Monitoring started for flat_sample_folder/main_folder_9
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_10 -> backup/backup10
+Monitoring started for flat_sample_folder/main_folder_10
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_11 -> backup/backup11
+Monitoring started for flat_sample_folder/main_folder_11
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_12 -> backup/backup12
+Monitoring started for flat_sample_folder/main_folder_12
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_13 -> backup/backup13
+Monitoring started for flat_sample_folder/main_folder_13
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_14 -> backup/backup14
+Monitoring started for flat_sample_folder/main_folder_14
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_15 -> backup/backup15
+Monitoring started for flat_sample_folder/main_folder_15
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_16 -> backup/backup16
+Monitoring started for flat_sample_folder/main_folder_16
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_17 -> backup/backup17
+Monitoring started for flat_sample_folder/main_folder_17
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_18 -> backup/backup18
+Monitoring started for flat_sample_folder/main_folder_18
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_19 -> backup/backup19
+Monitoring started for flat_sample_folder/main_folder_19
+[2025-04-27 19:47:01] Added directory: flat_sample_folder/main_folder_20 -> backup/backup20
+Monitoring started for flat_sample_folder/main_folder_20
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_1] [backup/backup1] [7591] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_2] [backup/backup2] [7592] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_3] [backup/backup3] [7593] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_4] [backup/backup4] [7594] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_5] [backup/backup5] [7595] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_6] [backup/backup6] [7596] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_7] [backup/backup7] [7597] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_8] [backup/backup8] [7598] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_9] [backup/backup9] [7599] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_10] [backup/backup10] [7600] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_11] [backup/backup11] [7601] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_12] [backup/backup12] [7602] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_13] [backup/backup13] [7603] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_14] [backup/backup14] [7604] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_15] [backup/backup15] [7605] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_16] [backup/backup16] [7606] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_17] [backup/backup17] [7607] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_19] [backup/backup19] [7609] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_18] [backup/backup18] [7608] [FULL] [SUCCESS] [5 files copied]
+[2025-04-27 19:47:01] [flat_sample_folder/main_folder_20] [backup/backup20] [7610] [FULL] [SUCCESS] [6 files copied]
+[2025-04-27 19:47:20] [flat_sample_folder/main_folder_20] [backup/backup20] [7770] [MODIFIED] [SUCCESS] [File:file_5.txt]
+[2025-04-27 19:48:01] [flat_sample_folder/main_folder_5] [backup/backup5] [8063] [DELETED] [SUCCESS] [File:file_5.txt]
+[2025-04-27 19:48:34] [flat_sample_folder/main_folder_5] [backup/backup5] [8188] [ADDED] [SUCCESS] [File:file_5.txt]
+[2025-04-27 19:49:19] Monitoring stopped for: flat_sample_folder/main_folder_20
+[2025-04-27 19:49:37] Manager shutdown complete exiting now.
