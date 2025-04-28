@@ -70,6 +70,8 @@ int main(int argc,char* argv[]){
         exit(EXIT_FAILURE);
     }
     while(1){
+        printf("> ");
+        fflush(stdout);
         if((size = read(STDIN_FILENO,command,sizeof(command))) <= 0){
             perror("Error reading command");
             continue;

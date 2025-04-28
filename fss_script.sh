@@ -11,7 +11,6 @@ usage() {
     exit 1
 }
 
-
 if [ $# -lt 4 ]; then
     usage
 fi

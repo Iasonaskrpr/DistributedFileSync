@@ -1,2 +1,0 @@
-[2025-04-27 19:49:19] Command cancel flat_sample_folder/main_folder_20
-[2025-04-27 19:49:37] Command shutdown
